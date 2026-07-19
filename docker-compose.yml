@@ -1,0 +1,139 @@
+version: "3.9"
+
+services:
+  # ===== MySQL (离线模式) =====
+  mysql:
+    image: mysql:8.0
+    container_name: xiaoyi-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: xiaoyi_mysql_2024
+      MYSQL_DATABASE: xiaoyi_offline
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./spring-boot-server/src/main/resources/schema-mysql.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - xiaoyi-net
+
+  # ===== PostgreSQL (在线模式 + pgvector) =====
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: xiaoyi-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: xiaoyi_pg_2024
+      POSTGRES_DB: xiaoyi_online
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./spring-boot-server/src/main/resources/schema-postgresql.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - xiaoyi-net
+
+  # ===== Redis =====
+  redis:
+    image: redis:7-alpine
+    container_name: xiaoyi-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - xiaoyi-net
+
+  # ===== Spring Boot 主服务 =====
+  backend:
+    build:
+      context: ./spring-boot-server
+      dockerfile: Dockerfile
+    container_name: xiaoyi-backend
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/xiaoyi_offline?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=UTF-8
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: xiaoyi_mysql_2024
+      SPRING_DATA_REDIS_HOST: redis
+      FASTAPI_BASE_URL: http://fastapi:8000
+    depends_on:
+      mysql:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - xiaoyi-net
+
+  # ===== FastAPI LLM 推理服务 =====
+  fastapi:
+    build:
+      context: ./fastapi-server
+      dockerfile: Dockerfile
+    container_name: xiaoyi-fastapi
+    ports:
+      - "8000:8000"
+    environment:
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      PG_DB: xiaoyi_online
+      PG_USER: postgres
+      PG_PASSWORD: xiaoyi_pg_2024
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: https://api.deepseek.com
+      DEEPSEEK_MODEL: deepseek-chat
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - xiaoyi-net
+
+  # ===== Vue3 前端 (dev) =====
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: xiaoyi-frontend
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/index.html:/app/index.html
+      - ./frontend/vite.config.ts:/app/vite.config.ts
+    environment:
+      VITE_API_BASE_URL: http://localhost:8080
+    depends_on:
+      - backend
+    networks:
+      - xiaoyi-net
+
+volumes:
+  mysql_data:
+  pg_data:
+  redis_data:
+
+networks:
+  xiaoyi-net:
+    driver: bridge

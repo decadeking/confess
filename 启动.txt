@@ -1,0 +1,19 @@
+cd spring-boot-server
+mvn spring-boot:run
+
+cd C:\Users\decade\Desktop\XiaoYiAgent\frontend
+npx vite --host
+
+
+cd fastapi-server
+pip install -r requirements.txt
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+
+
+数据库
+//docker pull mysql:8.0
+docker pull pgvector/pgvector:pg16
+docker pull redis:7-alpine//
+
+docker compose up -d mysql postgres redis

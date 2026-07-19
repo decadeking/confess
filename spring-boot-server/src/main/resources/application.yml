@@ -1,0 +1,67 @@
+﻿server:
+  port: 8080
+
+spring:
+  application:
+    name: xiaoyi-server
+
+  # ===== MySQL (离线模式 — 主数据源 / JPA) =====
+  datasource:
+    url: jdbc:mysql://localhost:3306/xiaoyi_offline?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=UTF-8&allowPublicKeyRetrieval=true
+    username: root
+    password: xiaoyi_mysql_2024
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+        format_sql: true
+
+  # ===== Redis =====
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password:
+      timeout: 3000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 2
+
+  # ===== DevTools 热重载 =====
+  devtools:
+    restart:
+      enabled: true
+      additional-paths: src/main/java
+    livereload:
+      enabled: false
+
+# ===== JWT =====
+jwt:
+  secret: xiaoyi-jwt-secret-key-2024-please-change-in-production
+  expiration: 86400000
+
+# ===== FastAPI (在线模式 LLM 推理) =====
+fastapi:
+  base-url: http://localhost:8000
+  timeout: 60000
+
+# ===== XiaoYi 业务参数 =====
+xiaoyi:
+  offline:
+    keyword-match-threshold: 0.3
+    max-results: 10
+  online:
+    rag-top-k: 5
+    llm-model: deepseek-chat
+    max-tokens: 2048
