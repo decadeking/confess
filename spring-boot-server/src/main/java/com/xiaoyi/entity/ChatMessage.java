@@ -2,10 +2,12 @@ package com.xiaoyi.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "chat_messages_offline")
+@Table(name = "chat_messages")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -27,6 +29,21 @@ public class ChatMessage {
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
+
+    /** online=在线（含 RAG / 直聊） / offline=断网兜底 */
+    @Column(nullable = false, length = 10)
+    @Builder.Default
+    private String mode = "offline";
+
+    /** 是否经过 RAG 检索：false=否 true=是 */
+    @Column(name = "is_rag", nullable = false)
+    @Builder.Default
+    private Boolean isRag = false;
+
+    /** RAG 命中的来源分片 JSON 字符串：[{doc_id,title,snippet,score}] */
+    @Column(columnDefinition = "JSON")
+    @JdbcTypeCode(SqlTypes.JSON)
+    private String sources;
 
     @Column(name = "matched_doc_id")
     private Long matchedDocId;

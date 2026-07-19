@@ -1,0 +1,1 @@
+{"user_id":5,"llm_api_key":"sk-f924d08d390a4e6cbb34bec5b173096e","llm_base_url":"https://api.deepseek.com","chat_model":"deepseek-v4-pro","embedding_model":"text-embedding-3-small","rag_top_k":5,"temperature":0.3}

@@ -1,4 +1,4 @@
-﻿server:
+server:
   port: 8080
 
 spring:
@@ -54,7 +54,7 @@ jwt:
 # ===== FastAPI (在线模式 LLM 推理) =====
 fastapi:
   base-url: http://localhost:8000
-  timeout: 60000
+  timeout: 120000
 
 # ===== XiaoYi 业务参数 =====
 xiaoyi:

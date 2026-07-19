@@ -33,6 +33,18 @@ public class Document {
     @Column(name = "source_type", length = 50)
     private String sourceType;
 
+    /** 向量化状态：0=未向量化 1=成功 2=失败 */
+    @Column(nullable = false)
+    @Builder.Default
+    private Integer vectorized = 0;
+
+    @Column(name = "chunk_count", nullable = false)
+    @Builder.Default
+    private Integer chunkCount = 0;
+
+    @Column(name = "embedded_at")
+    private LocalDateTime embeddedAt;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

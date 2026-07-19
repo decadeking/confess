@@ -15,6 +15,7 @@ public class ChatResponse {
     private String content;
     private Long timestamp;
     private String mode;
+    private Boolean isRag;
     private java.util.List<SourceRef> sources;
 
     @Data

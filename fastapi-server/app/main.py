@@ -1,4 +1,4 @@
-﻿"""XiaoYi FastAPI - LLM Inference + RAG Pipeline"""
+"""XiaoYi FastAPI - LLM Inference + RAG Pipeline + Document Processing."""
 
 import os
 from contextlib import asynccontextmanager
@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
 load_dotenv()
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -19,7 +20,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="XiaoYi LLM Service",
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
@@ -32,7 +33,12 @@ app.add_middleware(
 )
 
 from app.api.chat import router as chat_router
+from app.api.documents import router as docs_router
+from app.api.settings import router as settings_router
+
 app.include_router(chat_router, prefix="/api")
+app.include_router(docs_router, prefix="/api")
+app.include_router(settings_router, prefix="/api")
 
 @app.get("/health")
 async def health():

@@ -1,7 +1,7 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { useChatStore } from "@/stores/chat"
 import { useRoute, useRouter } from "vue-router"
-import { MessageSquare, StickyNote, BookOpen } from "lucide-vue-next"
+import { MessageSquare, StickyNote, BookOpen, Settings } from "lucide-vue-next"
 import { cn } from "@/lib/utils"
 
 const chatStore = useChatStore()
@@ -11,6 +11,8 @@ const router = useRouter()
 const navItems = [
   { path: "/chat", label: "对话", icon: MessageSquare },
   { path: "/notes", label: "笔记", icon: StickyNote },
+  { path: "/knowledge", label: "知识库", icon: BookOpen },
+  { path: "/settings", label: "设置", icon: Settings },
 ]
 
 function isActive(path: string) {
