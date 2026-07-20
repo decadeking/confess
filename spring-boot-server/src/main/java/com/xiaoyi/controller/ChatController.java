@@ -91,6 +91,22 @@ public class ChatController {
         return ApiResponse.success(Map.of("sessionId", UUID.randomUUID().toString()));
     }
 
+    /** 列出当前用户所有会话（按最后活跃时间倒序） */
+    @GetMapping("/sessions")
+    public ApiResponse<List<Map<String, Object>>> listSessions(HttpServletRequest request) {
+        Long userId = getUserId(request);
+        return ApiResponse.success(chatService.listSessions(userId));
+    }
+
+    /** 删除指定会话及其所有消息 */
+    @DeleteMapping("/sessions/{sessionId}")
+    public ApiResponse<Map<String, Object>> deleteSession(HttpServletRequest request,
+                                                           @PathVariable String sessionId) {
+        Long userId = getUserId(request);
+        boolean ok = chatService.deleteSession(userId, sessionId);
+        return ApiResponse.success(Map.of("deleted", ok, "sessionId", sessionId));
+    }
+
     private String ensureSessionId(String sessionId) {
         return (sessionId == null || sessionId.isBlank()) ? UUID.randomUUID().toString() : sessionId;
     }

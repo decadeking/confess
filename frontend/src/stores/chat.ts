@@ -1,6 +1,7 @@
 import { defineStore } from "pinia"
 import { ref, computed } from "vue"
 import type { ChatMessage, RunMode } from "@/types"
+import { listSessions, deleteSession, type ChatSessionItem } from "@/api/chat"
 
 const SESSION_KEY = "xiaoYi_session_id"
 
@@ -10,6 +11,8 @@ export const useChatStore = defineStore("chat", () => {
   const mode = ref<RunMode>("offline")
   const sessionId = ref<string>(localStorage.getItem(SESSION_KEY) || "")
   const lastIsRag = ref<boolean>(false)
+  const sessions = ref<ChatSessionItem[]>([])
+  const sessionsLoading = ref(false)
 
   const lastMessage = computed(() => messages.value.at(-1) ?? null)
 
@@ -58,12 +61,37 @@ export const useChatStore = defineStore("chat", () => {
     clearMessages()
   }
 
+  /** 拉取会话列表 */
+  async function fetchSessions() {
+    sessionsLoading.value = true
+    try {
+      const res = await listSessions()
+      sessions.value = res.data || []
+    } catch {
+      sessions.value = []
+    } finally {
+      sessionsLoading.value = false
+    }
+  }
+
+  /** 删除会话；若是当前会话，则清空消息 */
+  async function removeSession(sid: string) {
+    await deleteSession(sid)
+    sessions.value = sessions.value.filter((s) => s.sessionId !== sid)
+    if (sessionId.value === sid) {
+      clearMessages()
+      setSessionId("")
+    }
+  }
+
   return {
     messages,
     isLoading,
     mode,
     sessionId,
     lastIsRag,
+    sessions,
+    sessionsLoading,
     lastMessage,
     addMessage,
     updateLastAssistantContent,
@@ -72,5 +100,7 @@ export const useChatStore = defineStore("chat", () => {
     setMode,
     setSessionId,
     newSession,
+    fetchSessions,
+    removeSession,
   }
 })

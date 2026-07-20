@@ -27,11 +27,13 @@ async function ensureSession() {
   if (!chatStore.sessionId) {
     try {
       const res = await apiNewSession()
-      if (res.data?.sessionId) {
+      if (res?.data?.sessionId) {
         chatStore.setSessionId(res.data.sessionId)
+      } else {
+        chatStore.setSessionId(generateId())
       }
     } catch {
-      // 容错：本地生成
+      // 后端不可达：本地生成临时 sessionId，避免阻塞用户输入
       chatStore.setSessionId(generateId())
     }
   }
@@ -41,7 +43,7 @@ async function loadHistory() {
   if (!chatStore.sessionId) return
   try {
     const res = await getChatHistory(chatStore.sessionId)
-    if (res.data && res.data.length > 0) {
+    if (res && res.data && res.data.length > 0) {
       chatStore.clearMessages()
       res.data.forEach((m) => {
         chatStore.addMessage({
@@ -53,8 +55,9 @@ async function loadHistory() {
       })
       scrollToBottom()
     }
-  } catch {
-    // 历史加载失败不影响使用
+  } catch (err: any) {
+    // 后端不可达时给出明确提示，不再 null 卡死
+    console.warn("[Chat] loadHistory failed:", err?.message || err)
   }
 }
 
@@ -141,6 +144,8 @@ async function handleSend() {
       chatStore.messages.pop()
     }
     scrollToBottom()
+    // 刷新侧边栏会话列表（把新会话/最新时间显示出来）
+    chatStore.fetchSessions()
   }
 }
 

@@ -30,6 +30,24 @@ export function newSession(): Promise<ApiResponse<{ sessionId: string }>> {
   return http.post("/chat/sessions") as Promise<ApiResponse<{ sessionId: string }>>
 }
 
+/** 会话列表项 */
+export interface ChatSessionItem {
+  sessionId: string
+  title: string
+  messageCount: number
+  lastTimestamp: number
+}
+
+/** 列出当前用户所有会话 */
+export function listSessions(): Promise<ApiResponse<ChatSessionItem[]>> {
+  return http.get("/chat/sessions") as Promise<ApiResponse<ChatSessionItem[]>>
+}
+
+/** 删除指定会话 */
+export function deleteSession(sessionId: string): Promise<ApiResponse<{ deleted: boolean; sessionId: string }>> {
+  return http.delete(`/chat/sessions/${encodeURIComponent(sessionId)}`) as Promise<ApiResponse<{ deleted: boolean; sessionId: string }>>
+}
+
 /** SSE 流式事件回调 */
 export interface StreamHandlers {
   onMeta?: (isRag: boolean, sources: SourceReference[]) => void
@@ -79,40 +97,69 @@ export async function sendMessageStream(
   const reader = resp.body.getReader()
   const decoder = new TextDecoder("utf-8")
   let buf = ""
+  let streamEnded = false
 
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buf += decoder.decode(value, { stream: true })
-
-    // 按双换行切事件
-    let idx: number
-    while ((idx = buf.indexOf("\n\n")) !== -1) {
-      const rawEvent = buf.slice(0, idx)
-      buf = buf.slice(idx + 2)
-
-      let event = "message"
-      let data = ""
-      for (const line of rawEvent.split("\n")) {
-        if (line.startsWith("event:")) event = line.slice(6).trim()
-        else if (line.startsWith("data:")) data += line.slice(5).trim()
+  // 空闲超时保护：60 秒没收到任何新数据则强制结束（防止服务端异常卡死）
+  const IDLE_TIMEOUT_MS = 60_000
+  let idleTimer: ReturnType<typeof setTimeout> | null = null
+  const resetIdleTimer = () => {
+    if (idleTimer) clearTimeout(idleTimer)
+    idleTimer = setTimeout(() => {
+      if (!streamEnded) {
+        streamEnded = true
+        try { reader.cancel() } catch { /* ignore */ }
+        handlers.onError?.("推理超时，请稍后重试")
       }
-      if (!data) continue
+    }, IDLE_TIMEOUT_MS)
+  }
+  resetIdleTimer()
 
-      try {
-        const json = JSON.parse(data)
-        if (event === "meta") {
-          handlers.onMeta?.(!!json.is_rag, (json.sources || []) as SourceReference[])
-        } else if (event === "delta") {
-          handlers.onDelta?.(json.content || "")
-        } else if (event === "done") {
-          handlers.onDone?.(json)
-        } else if (event === "error") {
-          handlers.onError?.(json.message || "未知错误")
+  try {
+    while (!streamEnded) {
+      const { done, value } = await reader.read()
+      if (done) break
+      resetIdleTimer()
+      buf += decoder.decode(value, { stream: true })
+
+      // 按双换行切事件
+      let idx: number
+      while ((idx = buf.indexOf("\n\n")) !== -1) {
+        const rawEvent = buf.slice(0, idx)
+        buf = buf.slice(idx + 2)
+
+        let event = "message"
+        let data = ""
+        for (const line of rawEvent.split("\n")) {
+          if (line.startsWith("event:")) event = line.slice(6).trim()
+          else if (line.startsWith("data:")) data += line.slice(5).trim()
         }
-      } catch {
-        // 忽略无法解析的事件
+        if (!data) continue
+
+        try {
+          const json = JSON.parse(data)
+          if (event === "meta") {
+            handlers.onMeta?.(!!json.is_rag, (json.sources || []) as SourceReference[])
+          } else if (event === "delta") {
+            handlers.onDelta?.(json.content || "")
+          } else if (event === "done") {
+            handlers.onDone?.(json)
+            // 收到 done 立即结束循环，不等 reader.read() 返回 done=true
+            // 否则 SpringBoot SseEmitter.complete() 关闭连接的延迟会让前端卡住
+            streamEnded = true
+            try { await reader.cancel() } catch { /* ignore */ }
+            break
+          } else if (event === "error") {
+            handlers.onError?.(json.message || "未知错误")
+            streamEnded = true
+            try { await reader.cancel() } catch { /* ignore */ }
+            break
+          }
+        } catch {
+          // 忽略无法解析的事件
+        }
       }
     }
+  } finally {
+    if (idleTimer) clearTimeout(idleTimer)
   }
 }

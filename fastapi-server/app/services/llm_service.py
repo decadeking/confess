@@ -17,24 +17,6 @@ _DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
 _DEFAULT_CHAT_MODEL = "deepseek-chat"
 _DEFAULT_BASE_URL = "https://api.deepseek.com"
 
-# 触发 RAG 的关键词
-_RAG_KEYWORDS = [
-    "笔记", "知识库", "文档", "资料", "学习资料", "查找", "检索", "搜一下", "参考",
-    "之前记", "我记过", "我学过", "我记得",
-    "英语", "english", "单词", "语法", "翻译", "translate", "例句", "发音",
-    "听力", "口语", "阅读理解", "写作", "作文", "词汇", "phrase", "idiom",
-    "专业", "课程", "教材", "原理", "定义", "概念", "解释一下", "详细说明",
-    "总结", "归纳", "考点", "知识点", "公式", "算法", "代码",
-    "rag", "向量", "embedding",
-]
-
-_CHAT_KEYWORDS = [
-    "你好", "您好", "hi", "hello", "hey", "早上好", "下午好", "晚上好",
-    "谢谢", "感谢", "thanks", "再见", "bye", "晚安",
-    "你是谁", "你叫什么", "你叫啥", "你是啥", "你能做什么", "帮助",
-    "在吗", "在不在", "??",
-]
-
 
 def _get_default_client() -> AsyncOpenAI:
     """获取全局默认 AsyncOpenAI 客户端。"""
@@ -43,6 +25,8 @@ def _get_default_client() -> AsyncOpenAI:
         _default_client = AsyncOpenAI(
             api_key=os.getenv("DEEPSEEK_API_KEY", "你的密钥"),
             base_url=os.getenv("DEEPSEEK_BASE_URL", _DEFAULT_BASE_URL),
+            # 覆盖 User-Agent：NewAPI 等聚合网关的 WAF 会拦截 openai SDK 默认 UA
+            default_headers={"User-Agent": "Mozilla/5.0"},
         )
     return _default_client
 
@@ -62,7 +46,12 @@ def _get_user_client(user_id: int | None) -> tuple[AsyncOpenAI, str, str, float]
     if user_cfg:
         api_key = user_cfg.get("llm_api_key") or os.getenv("DEEPSEEK_API_KEY", "")
         base_url = user_cfg.get("llm_base_url") or os.getenv("DEEPSEEK_BASE_URL", _DEFAULT_BASE_URL)
-        client = AsyncOpenAI(api_key=api_key, base_url=base_url)
+        client = AsyncOpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            # 覆盖 User-Agent：NewAPI 等聚合网关的 WAF 会拦截 openai SDK 默认 UA
+            default_headers={"User-Agent": "Mozilla/5.0"},
+        )
         return (
             client,
             user_cfg.get("chat_model") or os.getenv("DEEPSEEK_MODEL", _DEFAULT_CHAT_MODEL),
@@ -115,24 +104,16 @@ def _extract_delta_content(delta) -> str:
 
 
 def should_use_rag(query: str, force_rag: bool = False) -> bool:
-    """判定是否需要走 RAG。"""
-    if force_rag:
-        return True
+    """判定是否需要走 RAG。
 
-    q = query.lower().strip()
-    if not q:
+    设计哲学：只要用户有输入就走 RAG，最大化向量库命中率。
+    原因：漏判 RAG（用户问题没检索向量库）比误判 RAG（闲聊多走一次检索）代价大得多——
+    前者永远找不回向量库内容，后者只是多一次 embedding 调用。
+    RAG 检索失败时 chat.py 已有 try/except 自动降级到普通聊天。
+    """
+    if not query or not query.strip():
         return False
-
-    if any(kw in q for kw in _RAG_KEYWORDS):
-        return True
-
-    if any(kw in q for kw in _CHAT_KEYWORDS):
-        return False
-
-    if len(query) > 12 or ("?" in query) or ("？" in query):
-        return True
-
-    return False
+    return True
 
 
 async def chat_plain(query: str, history: list[dict] | None = None,

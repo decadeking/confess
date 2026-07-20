@@ -103,7 +103,10 @@ async def embed_document(req: EmbedDocumentRequest):
 async def embed_note(req: EmbedNoteRequest):
     """笔记向量化入库（与文档共用 document_chunks 表，document_id 用 notes.id）。"""
     try:
-        chunks = chunk_text(req.content)
+        # 把 title 拼到 content 前面一起分块，确保标题语义也能被检索到
+        # 否则 title 里的关键信息（如"雷霆所击，无不泯灭"）不会进向量库
+        full_text = (req.title + "\n\n" + req.content) if req.title else req.content
+        chunks = chunk_text(full_text)
         if not chunks:
             return ApiResponse(code=400, message="笔记内容为空", data=None)
 

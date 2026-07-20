@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -317,6 +318,38 @@ public class ChatService {
     /** 获取对话历史 */
     public List<ChatMessage> getHistory(Long userId, String sessionId) {
         return chatMessageRepository.findByUserIdAndSessionIdOrderByTimestampAsc(userId, sessionId);
+    }
+
+    /** 列出用户所有会话（按最后活跃时间倒序） */
+    public List<Map<String, Object>> listSessions(Long userId) {
+        List<String> sessionIds = chatMessageRepository.findDistinctSessionIdsByUserId(userId);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (String sid : sessionIds) {
+            ChatMessage firstUser = chatMessageRepository.findFirstUserMessage(userId, sid);
+            ChatMessage last = chatMessageRepository.findLastMessage(userId, sid);
+            long count = chatMessageRepository.countByUserIdAndSessionId(userId, sid);
+            String title = (firstUser != null && firstUser.getContent() != null)
+                    ? truncate(firstUser.getContent(), 30) : ("会话 " + sid.substring(0, 8));
+            long lastTs = (last != null) ? last.getTimestamp() : 0L;
+            result.add(Map.of(
+                    "sessionId", sid,
+                    "title", title,
+                    "messageCount", count,
+                    "lastTimestamp", lastTs
+            ));
+        }
+        // 按最后活跃时间倒序
+        result.sort((a, b) -> Long.compare(
+                ((Number) b.get("lastTimestamp")).longValue(),
+                ((Number) a.get("lastTimestamp")).longValue()));
+        return result;
+    }
+
+    /** 删除指定会话及其所有消息 */
+    @org.springframework.transaction.annotation.Transactional
+    public boolean deleteSession(Long userId, String sessionId) {
+        int deleted = chatMessageRepository.deleteByUserIdAndSessionId(userId, sessionId);
+        return deleted > 0;
     }
 
     private ChatMessage saveMessage(Long userId, String sessionId, String role,
